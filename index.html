@@ -116,7 +116,42 @@
   }
   #warning-toast.show { transform: translateX(-50%) scale(1); }
 
-  .confetti-piece {
+  /* ===== パスコード画面 ===== */
+  .pin-overlay {
+    position: fixed; inset: 0;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    z-index: 200; background: rgba(255,255,255,0.85); backdrop-filter: blur(6px);
+  }
+  .pin-box {
+    background: #fff; border-radius: 28px; padding: 32px 28px; text-align: center;
+    box-shadow: 0 12px 40px rgba(0,0,0,0.15); width: 88%; max-width: 320px;
+  }
+  .pin-emoji  { font-size: 2.8rem; margin-bottom: 6px; }
+  .pin-title  { font-size: 1.3rem; font-weight: 900; color: #ff6b9d; margin-bottom: 4px; }
+  .pin-sub    { font-size: 0.85rem; color: #888; margin-bottom: 18px; line-height: 1.5; }
+  /* ドット表示 */
+  .pin-dots   { display: flex; gap: 14px; justify-content: center; margin-bottom: 22px; }
+  .pin-dot {
+    width: 18px; height: 18px; border-radius: 50%;
+    border: 3px solid #ddd; background: #fff; transition: all 0.15s;
+  }
+  .pin-dot.filled { background: #ff6b9d; border-color: #ff6b9d; transform: scale(1.15); }
+  .pin-dot.error  { background: #ff3b3b; border-color: #ff3b3b; }
+  /* テンキー */
+  .pin-keypad {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px;
+  }
+  .pin-key {
+    background: #f4f4f8; border: none; border-radius: 16px;
+    font-size: 1.6rem; font-weight: 900; color: #333;
+    padding: 14px 0; cursor: pointer;
+    box-shadow: 0 4px 0 #ddd; transition: transform 0.1s, box-shadow 0.1s;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .pin-key:active { transform: translateY(3px); box-shadow: 0 1px 0 #ddd; }
+  .pin-key.del    { background: #ffe0ee; color: #ff6b9d; box-shadow: 0 4px 0 #f5b8d4; }
+  .pin-key.ok     { background: #b5f5a0; color: #2d7a1f; box-shadow: 0 4px 0 #7acc60; }
+  .pin-error-msg  { font-size: 0.85rem; color: #ff3b3b; font-weight: 700; margin-top: 12px; min-height: 1.2em; }
     position: fixed; width: 10px; height: 10px; border-radius: 3px;
     pointer-events: none; z-index: 300; animation: confettiFall linear forwards;
   }
@@ -150,9 +185,60 @@
   </div>
 </div>
 
+<!-- パスコード設定画面（初回起動時） -->
+<div class="pin-overlay" id="overlay-pin-setup">
+  <div class="pin-box">
+    <div class="pin-emoji">🔐</div>
+    <div class="pin-title">あそぶじかんのせってい</div>
+    <div class="pin-sub">おやがつかう4けたの<br>あんしょうばんごうをきめてね</div>
+    <div class="pin-dots" id="setup-dots">
+      <div class="pin-dot" id="setup-dot-0"></div>
+      <div class="pin-dot" id="setup-dot-1"></div>
+      <div class="pin-dot" id="setup-dot-2"></div>
+      <div class="pin-dot" id="setup-dot-3"></div>
+    </div>
+    <div class="pin-keypad" id="setup-keypad"></div>
+    <div class="pin-error-msg" id="setup-error"></div>
+  </div>
+</div>
+
+<!-- パスコード確認画面（2回目入力） -->
+<div class="pin-overlay" id="overlay-pin-confirm" style="display:none">
+  <div class="pin-box">
+    <div class="pin-emoji">🔐</div>
+    <div class="pin-title">もういちどにゅうりょく</div>
+    <div class="pin-sub">かくにんのため<br>もういちどおなじばんごうをいれてね</div>
+    <div class="pin-dots" id="confirm-dots">
+      <div class="pin-dot" id="confirm-dot-0"></div>
+      <div class="pin-dot" id="confirm-dot-1"></div>
+      <div class="pin-dot" id="confirm-dot-2"></div>
+      <div class="pin-dot" id="confirm-dot-3"></div>
+    </div>
+    <div class="pin-keypad" id="confirm-keypad"></div>
+    <div class="pin-error-msg" id="confirm-error"></div>
+  </div>
+</div>
+
+<!-- パスコード入力画面（タイマーリセット時） -->
+<div class="pin-overlay" id="overlay-pin-enter" style="display:none">
+  <div class="pin-box">
+    <div class="pin-emoji">🔑</div>
+    <div class="pin-title">おやのあんしょうばんごう</div>
+    <div class="pin-sub">じかんをリセットするには<br>あんしょうばんごうをいれてね</div>
+    <div class="pin-dots" id="enter-dots">
+      <div class="pin-dot" id="enter-dot-0"></div>
+      <div class="pin-dot" id="enter-dot-1"></div>
+      <div class="pin-dot" id="enter-dot-2"></div>
+      <div class="pin-dot" id="enter-dot-3"></div>
+    </div>
+    <div class="pin-keypad" id="enter-keypad"></div>
+    <div class="pin-error-msg" id="enter-error"></div>
+  </div>
+</div>
+
 <div id="warning-toast">⏰ もうすぐおわりだよ！</div>
 
-<div class="overlay" id="overlay-start">
+<div class="overlay" id="overlay-start" style="display:none">
   <div class="overlay-box">
     <div class="overlay-emoji">🎮</div>
     <div class="overlay-title">たのしいテトリス</div>
@@ -181,6 +267,146 @@
 
 <script>
 const COLS = 8, ROWS = 16, TOTAL_TIME = 15 * 60;
+
+// ===== パスコード管理 =====
+const PIN_KEY = 'tetris_pin';
+let savedPin = localStorage.getItem(PIN_KEY) || '';
+
+function buildKeypad(containerId, onDigit, onDel, onOk) {
+  const container = document.getElementById(containerId);
+  container.innerHTML = '';
+  [1,2,3,4,5,6,7,8,9,'','0','⌫'].forEach(k => {
+    const btn = document.createElement('button');
+    btn.className = 'pin-key' + (k==='⌫'?' del':'') + (k===''?' ok':'');
+    btn.textContent = k;
+    if (k==='⌫') btn.addEventListener('click', onDel);
+    else if (k!=='') btn.addEventListener('click', ()=>onDigit(String(k)));
+    container.appendChild(btn);
+  });
+}
+
+function updateDots(prefix, len) {
+  for(let i=0;i<4;i++){
+    const d = document.getElementById(`${prefix}-dot-${i}`);
+    d.classList.toggle('filled', i < len);
+    d.classList.remove('error');
+  }
+}
+
+function shakeDots(prefix) {
+  for(let i=0;i<4;i++){
+    const d = document.getElementById(`${prefix}-dot-${i}`);
+    d.classList.add('error');
+  }
+  setTimeout(()=>{
+    for(let i=0;i<4;i++) document.getElementById(`${prefix}-dot-${i}`).classList.remove('error');
+  }, 500);
+}
+
+// --- 設定フロー ---
+let setupBuf = '';
+let confirmBuf = '';
+
+function startPinSetup() {
+  setupBuf = '';
+  updateDots('setup', 0);
+  document.getElementById('setup-error').textContent = '';
+  document.getElementById('overlay-pin-setup').style.display = 'flex';
+  buildKeypad('setup-keypad',
+    d => {
+      if(setupBuf.length>=4) return;
+      setupBuf += d;
+      updateDots('setup', setupBuf.length);
+      if(setupBuf.length===4) {
+        setTimeout(()=>{
+          document.getElementById('overlay-pin-setup').style.display='none';
+          startPinConfirm();
+        }, 200);
+      }
+    },
+    () => { setupBuf=setupBuf.slice(0,-1); updateDots('setup',setupBuf.length); }
+  );
+}
+
+function startPinConfirm() {
+  confirmBuf = '';
+  updateDots('confirm', 0);
+  document.getElementById('confirm-error').textContent = '';
+  document.getElementById('overlay-pin-confirm').style.display = 'flex';
+  buildKeypad('confirm-keypad',
+    d => {
+      if(confirmBuf.length>=4) return;
+      confirmBuf += d;
+      updateDots('confirm', confirmBuf.length);
+      if(confirmBuf.length===4) {
+        setTimeout(()=>{
+          if(confirmBuf === setupBuf) {
+            savedPin = setupBuf;
+            localStorage.setItem(PIN_KEY, savedPin);
+            document.getElementById('overlay-pin-confirm').style.display='none';
+            // パスコード設定完了→ゲームスタート画面へ
+            document.getElementById('overlay-start').style.display='flex';
+          } else {
+            shakeDots('confirm');
+            document.getElementById('confirm-error').textContent = 'ばんごうがちがうよ！もういちど';
+            confirmBuf = '';
+            updateDots('confirm', 0);
+          }
+        }, 200);
+      }
+    },
+    () => { confirmBuf=confirmBuf.slice(0,-1); updateDots('confirm',confirmBuf.length); }
+  );
+}
+
+// --- 入力フロー（タイマーリセット時）---
+let enterBuf = '';
+let onPinSuccess = null;
+
+function requestPin(onSuccess) {
+  onPinSuccess = onSuccess;
+  enterBuf = '';
+  updateDots('enter', 0);
+  document.getElementById('enter-error').textContent = '';
+  document.getElementById('overlay-pin-enter').style.display = 'flex';
+  buildKeypad('enter-keypad',
+    d => {
+      if(enterBuf.length>=4) return;
+      enterBuf += d;
+      updateDots('enter', enterBuf.length);
+      if(enterBuf.length===4) {
+        setTimeout(()=>{
+          if(enterBuf === savedPin) {
+            document.getElementById('overlay-pin-enter').style.display='none';
+            onPinSuccess && onPinSuccess();
+          } else {
+            shakeDots('enter');
+            document.getElementById('enter-error').textContent = 'ばんごうがちがうよ！';
+            enterBuf = '';
+            updateDots('enter', 0);
+          }
+        }, 200);
+      }
+    },
+    () => { enterBuf=enterBuf.slice(0,-1); updateDots('enter',enterBuf.length); },
+    () => { document.getElementById('overlay-pin-enter').style.display='none'; }
+  );
+}
+
+// キャンセルボタン（「やめる」）を enter-keypad の空欄に差し込む
+function addCancelToEnterKeypad() {
+  // buildKeypadの空欄（index 9）に「やめる」を追加
+  const container = document.getElementById('enter-keypad');
+  const keys = container.querySelectorAll('.pin-key');
+  const emptySlot = keys[9]; // 1,2,3,4,5,6,7,8,9,[空],0,⌫ の[空]
+  emptySlot.textContent = '✕';
+  emptySlot.style.background = '#ffe0ee';
+  emptySlot.style.color = '#ff6b9d';
+  emptySlot.addEventListener('click', ()=>{
+    document.getElementById('overlay-pin-enter').style.display='none';
+  });
+}
+
 
 const canvas = document.getElementById('gameCanvas');
 const ctx    = canvas.getContext('2d');
@@ -216,8 +442,8 @@ let gameRunning=false, gameLoop, timerInterval;
 let timeLeft, warningShown, gracePeriod, graceTimer;
 
 // ライン消去アニメーション用
-let clearingRows = [];   // 消去中の行インデックス
-let clearAnim    = 0;    // 0→1 進捗
+let clearingRows = new Set(); // 消去中の行インデックス
+let clearAnim    = 0;
 let animRAF      = null;
 
 function initBoard() { board = Array.from({length:ROWS},()=>Array(COLS).fill(0)); }
@@ -260,15 +486,18 @@ function tickTimer() {
   if (timeLeft<=0&&!gracePeriod) { gracePeriod=true; graceTimer=setTimeout(endByTime,10000); }
 }
 
-function startGame() {
+function startGame(keepTime=false) {
   calcSizes();
   initBoard();
-  score=0; timeLeft=TOTAL_TIME; warningShown=false; gracePeriod=false;
-  clearingRows=[]; clearAnim=0;
+  score=0;
+  if (!keepTime) {
+    timeLeft=TOTAL_TIME; warningShown=false; gracePeriod=false;
+    document.getElementById('timer-text').classList.remove('warning');
+    document.getElementById('timer-bar').classList.remove('warning');
+  }
+  clearingRows=new Set(); clearAnim=0;
   if(animRAF){cancelAnimationFrame(animRAF);animRAF=null;}
   document.getElementById('score').textContent=0;
-  document.getElementById('timer-text').classList.remove('warning');
-  document.getElementById('timer-bar').classList.remove('warning');
   updateTimerUI();
   currentPiece=makePiece(); nextPiece=makePiece();
   gameRunning=true;
@@ -278,7 +507,7 @@ function startGame() {
 }
 
 function tick() {
-  if (!gameRunning || clearingRows.length>0) return; // アニメ中はtick停止
+  if (!gameRunning || clearingRows.size>0) return;
   if (!moveDown(true)) {
     placePiece();
     const rows = findClearRows();
@@ -300,7 +529,7 @@ function findClearRows() {
 
 // ===== ライン消去アニメーション =====
 function startClearAnim(rows) {
-  clearingRows = rows;
+  clearingRows = new Set(rows);
   clearAnim    = 0;
   const ANIM_DURATION = 350;
   const start = performance.now();
@@ -312,8 +541,8 @@ function startClearAnim(rows) {
       animRAF = requestAnimationFrame(step);
     } else {
       animRAF = null;
-      clearingRows = [];
-      // 消えた行をboardから即時削除
+      clearingRows = new Set();
+      // 消えた行をboardから削除（大きいインデックスから順に）
       const sorted = [...rows].sort((a,b) => b-a);
       for (const r of sorted) { board.splice(r, 1); board.unshift(Array(COLS).fill(0)); }
       score += rows.length * 100;
@@ -375,7 +604,7 @@ function drawWithClearAnim() {
   drawGrid();
 
   for(let r=0;r<ROWS;r++) {
-    const isClear = clearingRows.includes(r);
+    const isClear = clearingRows.has(r);
     for(let c=0;c<COLS;c++) {
       if(!board[r][c]) continue;
       if (isClear) {
@@ -491,13 +720,30 @@ document.getElementById('btn-start').addEventListener('click',()=>{
   startGame();
 });
 
-function restartHandler(){
+function restartHandler(keepTime=false){
   document.getElementById('overlay-gameover').style.display='none';
   document.getElementById('overlay-timeup').style.display='none';
-  startGame();
+  startGame(keepTime);
 }
-document.getElementById('btn-restart').addEventListener('click',restartHandler);
-document.getElementById('btn-restart2').addEventListener('click',restartHandler);
+document.getElementById('btn-restart').addEventListener('click', ()=>restartHandler(true));  // ゲームオーバー→時間引き継ぎ
+document.getElementById('btn-restart2').addEventListener('click', ()=>{                      // 時間切れ→パスコード確認後リセット
+  document.getElementById('overlay-timeup').style.display='none';
+  requestPin(()=>{
+    restartHandler(false);
+  });
+  // キャンセルボタンをセット
+  setTimeout(addCancelToEnterKeypad, 50);
+});
+
+// ===== 起動処理 =====
+if (!savedPin) {
+  // 初回：パスコード設定から
+  startPinSetup();
+} else {
+  // 設定済み：スタート画面へ
+  document.getElementById('overlay-start').style.display='flex';
+}
+
 </script>
 </body>
 </html>
