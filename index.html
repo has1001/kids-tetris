@@ -80,10 +80,14 @@
     width: 100%; flex: 1; min-height: 0; padding-bottom: 4px;
   }
   #canvas-wrapper {
-    border-radius: 14px; overflow: hidden;
+    border-radius: 14px;
     box-shadow: 0 8px 24px rgba(0,0,0,0.2), 0 0 0 4px #fff;
+    overflow: visible;
   }
-  #gameCanvas { display: block; background: #1a0533; }
+  #gameCanvas {
+    display: block; background: #1a0533;
+    border-radius: 14px;
+  }
 
   /* overlays */
   .overlay {
@@ -121,10 +125,12 @@
     position: fixed; inset: 0;
     display: flex; flex-direction: column; align-items: center; justify-content: center;
     z-index: 200; background: rgba(255,255,255,0.85); backdrop-filter: blur(6px);
+    touch-action: auto;
   }
   .pin-box {
     background: #fff; border-radius: 28px; padding: 32px 28px; text-align: center;
     box-shadow: 0 12px 40px rgba(0,0,0,0.15); width: 88%; max-width: 320px;
+    touch-action: auto;
   }
   .pin-emoji  { font-size: 2.8rem; margin-bottom: 6px; }
   .pin-title  { font-size: 1.3rem; font-weight: 900; color: #ff6b9d; margin-bottom: 4px; }
@@ -147,6 +153,7 @@
     padding: 14px 0; cursor: pointer;
     box-shadow: 0 4px 0 #ddd; transition: transform 0.1s, box-shadow 0.1s;
     -webkit-tap-highlight-color: transparent;
+    touch-action: auto;
   }
   .pin-key:active { transform: translateY(3px); box-shadow: 0 1px 0 #ddd; }
   .pin-key.del    { background: #ffe0ee; color: #ff6b9d; box-shadow: 0 4px 0 #f5b8d4; }
@@ -275,12 +282,20 @@ let savedPin = localStorage.getItem(PIN_KEY) || '';
 function buildKeypad(containerId, onDigit, onDel, onOk) {
   const container = document.getElementById(containerId);
   container.innerHTML = '';
-  [1,2,3,4,5,6,7,8,9,'','0','⌫'].forEach(k => {
+  [1,2,3,4,5,6,7,8,9,'✕','0','⌫'].forEach((k, idx) => {
     const btn = document.createElement('button');
-    btn.className = 'pin-key' + (k==='⌫'?' del':'') + (k===''?' ok':'');
+    btn.className = 'pin-key' + (k==='⌫' ? ' del' : '') + (k==='✕' ? ' del' : '');
     btn.textContent = k;
-    if (k==='⌫') btn.addEventListener('click', onDel);
-    else if (k!=='') btn.addEventListener('click', ()=>onDigit(String(k)));
+    btn.style.touchAction = 'auto';
+
+    const handler = (e) => {
+      e.stopPropagation();
+      if (k === '⌫') onDel();
+      else if (k === '✕') { if(onOk) onOk(); }
+      else onDigit(String(k));
+    };
+    btn.addEventListener('touchstart', handler, {passive: true});
+    btn.addEventListener('click', handler);
     container.appendChild(btn);
   });
 }
@@ -324,7 +339,8 @@ function startPinSetup() {
         }, 200);
       }
     },
-    () => { setupBuf=setupBuf.slice(0,-1); updateDots('setup',setupBuf.length); }
+    () => { setupBuf=setupBuf.slice(0,-1); updateDots('setup',setupBuf.length); },
+    null
   );
 }
 
@@ -344,7 +360,6 @@ function startPinConfirm() {
             savedPin = setupBuf;
             localStorage.setItem(PIN_KEY, savedPin);
             document.getElementById('overlay-pin-confirm').style.display='none';
-            // パスコード設定完了→ゲームスタート画面へ
             document.getElementById('overlay-start').style.display='flex';
           } else {
             shakeDots('confirm');
@@ -355,7 +370,8 @@ function startPinConfirm() {
         }, 200);
       }
     },
-    () => { confirmBuf=confirmBuf.slice(0,-1); updateDots('confirm',confirmBuf.length); }
+    () => { confirmBuf=confirmBuf.slice(0,-1); updateDots('confirm',confirmBuf.length); },
+    null
   );
 }
 
@@ -391,20 +407,6 @@ function requestPin(onSuccess) {
     () => { enterBuf=enterBuf.slice(0,-1); updateDots('enter',enterBuf.length); },
     () => { document.getElementById('overlay-pin-enter').style.display='none'; }
   );
-}
-
-// キャンセルボタン（「やめる」）を enter-keypad の空欄に差し込む
-function addCancelToEnterKeypad() {
-  // buildKeypadの空欄（index 9）に「やめる」を追加
-  const container = document.getElementById('enter-keypad');
-  const keys = container.querySelectorAll('.pin-key');
-  const emptySlot = keys[9]; // 1,2,3,4,5,6,7,8,9,[空],0,⌫ の[空]
-  emptySlot.textContent = '✕';
-  emptySlot.style.background = '#ffe0ee';
-  emptySlot.style.color = '#ff6b9d';
-  emptySlot.addEventListener('click', ()=>{
-    document.getElementById('overlay-pin-enter').style.display='none';
-  });
 }
 
 
@@ -522,8 +524,14 @@ function tick() {
 }
 
 function findClearRows() {
-  const rows=[];
-  for(let r=ROWS-1;r>=0;r--) if(board[r].every(c=>c!==0)) rows.push(r);
+  const rows = [];
+  for (let r = ROWS - 1; r >= 0; r--) {
+    let full = true;
+    for (let c = 0; c < COLS; c++) {
+      if (!board[r][c]) { full = false; break; }
+    }
+    if (full) rows.push(r);
+  }
   return rows;
 }
 
@@ -588,8 +596,11 @@ function rotate() {
 }
 function placePiece() {
   const {shape,x,y}=currentPiece;
-  for(let r=0;r<shape.length;r++) for(let c=0;c<shape[r].length;c++)
-    if(shape[r][c]&&y+r>=0) board[y+r][x+c]=shape[r][c];
+  for(let r=0;r<shape.length;r++) for(let c=0;c<shape[r].length;c++) {
+    if(!shape[r][c]) continue;
+    const nx=x+c, ny=y+r;
+    if(ny>=0 && ny<ROWS && nx>=0 && nx<COLS) board[ny][nx]=shape[r][c];
+  }
 }
 
 // ===== DRAW =====
@@ -726,13 +737,9 @@ function restartHandler(keepTime=false){
   startGame(keepTime);
 }
 document.getElementById('btn-restart').addEventListener('click', ()=>restartHandler(true));  // ゲームオーバー→時間引き継ぎ
-document.getElementById('btn-restart2').addEventListener('click', ()=>{                      // 時間切れ→パスコード確認後リセット
+document.getElementById('btn-restart2').addEventListener('click', ()=>{
   document.getElementById('overlay-timeup').style.display='none';
-  requestPin(()=>{
-    restartHandler(false);
-  });
-  // キャンセルボタンをセット
-  setTimeout(addCancelToEnterKeypad, 50);
+  requestPin(()=>{ restartHandler(false); });
 });
 
 // ===== 起動処理 =====
